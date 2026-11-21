@@ -44,6 +44,7 @@ defaults:
 jobs:
   etl:
     runs-on: ubuntu-latest
+    environment: production
     concurrency:
       # Google daily and manual jobs share merge staging tables. Other pipelines
       # retain independent jobs, including matrix jobs in the same workflow run.

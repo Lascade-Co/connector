@@ -36,6 +36,7 @@ permissions:
 jobs:
   backfill:
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 360
     # All Google writers share destination and staging tables, even across groups.
     concurrency:
