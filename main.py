@@ -9,6 +9,7 @@ from pipelines.google_play import google_play_pipeline
 from pipelines.app_store import app_store_pipeline
 from pipelines.esim import esim_pipeline
 from pipelines.esim_facebook import esim_facebook_pipeline
+from pipelines.push import push_pipeline
 from pipelines.subscription_facebook import subscription_facebook_pipeline
 from pipelines.subscription_google import subscription_google_pipeline
 from utils import setup_logging
@@ -34,6 +35,8 @@ if __name__ == "__main__":
         esim_pipeline.run()
     elif sys.argv[1] == "esim_facebook":
         esim_facebook_pipeline.run()
+    elif sys.argv[1] == "push":
+        push_pipeline.run()
     elif sys.argv[1] == "subscription_facebook":
         subscription_facebook_pipeline.run()
     elif sys.argv[1] == "subscription_google":
