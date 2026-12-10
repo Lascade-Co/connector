@@ -11,6 +11,7 @@ def make_incremental_resource(
     base_url: str,
     api_key: str,
     endpoint: str,
+    label: str = "esim",
 ):
     watermark_field = config["watermark_field"]
     primary_key = config["primary_key"]
@@ -36,6 +37,7 @@ def make_incremental_resource(
             api_key=api_key,
             updated_after=updated_after.last_value,
             limit=limit,
+            label=label,
         )
 
     return resource
@@ -47,6 +49,7 @@ def make_full_refresh_resource(
     base_url: str,
     api_key: str,
     endpoint: str,
+    label: str = "esim",
 ):
     write_disposition = config["write_disposition"]
     limit = config["default_limit"]
@@ -63,6 +66,7 @@ def make_full_refresh_resource(
             endpoint=endpoint,
             api_key=api_key,
             limit=limit,
+            label=label,
         )
 
     return resource

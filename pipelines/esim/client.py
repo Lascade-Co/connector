@@ -32,6 +32,7 @@ def fetch_all_pages(
     api_key: str,
     updated_after: str | None = None,
     limit: int = DEFAULT_LIMIT,
+    label: str = "esim",
 ) -> Iterator[dict[str, Any]]:
     session = requests.Session()
     session.headers.update(
@@ -94,7 +95,8 @@ def fetch_all_pages(
 
         page_count += 1
         logger.info(
-            "Fetched esim export page %s for %s with %s item(s)",
+            "Fetched %s export page %s for %s with %s item(s)",
+            label,
             page_count,
             endpoint,
             len(items),

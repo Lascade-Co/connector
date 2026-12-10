@@ -1,0 +1,14 @@
+name: Hourly Push Analytics Sync
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "45 * * * *"  # Every hour at :45
+
+jobs:
+  push_etl:
+    uses: ./.github/workflows/_reusable-etl.yml
+    with:
+      pipeline: push
+      group: default
+    secrets: inherit
