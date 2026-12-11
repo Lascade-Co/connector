@@ -69,6 +69,16 @@ jobs:
           printf '%s' "$DLT_SECRETS" | base64 --decode > .dlt/secrets.toml
           printf '%s' "$GOOGLE_GROUPS" | base64 --decode > secrets/google.json
 
+      # No-op until the CLICK_* secrets exist; see "ClickHouse tunnel" in CLAUDE.md.
+      - name: Route ClickHouse through Cloudflare tunnel
+        env:
+          CLICK_HOST: ${{ secrets.CLICK_HOST }}
+          CLICK_ROUTE_HTTP: ${{ secrets.CLICK_ROUTE_HTTP }}
+          CLICK_ROUTE_NATIVE: ${{ secrets.CLICK_ROUTE_NATIVE }}
+          CLICK_ACCESS_CLIENT_ID: ${{ secrets.CLICK_ACCESS_CLIENT_ID }}
+          CLICK_ACCESS_CLIENT_SECRET: ${{ secrets.CLICK_ACCESS_CLIENT_SECRET }}
+        run: scripts/clickhouse-tunnel.sh
+
       - name: Backfill selected Google Ads accounts
         env:
           GOOGLE_BACKFILL_GROUP: ${{ inputs.group }}

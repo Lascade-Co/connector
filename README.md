@@ -121,6 +121,7 @@ APPSTORE_BACKFILL_DAYS=90 python main.py app_store d1
    - Set up `facebook.json`, `google.json`, `google_analytics.json`, and `google_play.json` with account configurations
    - **GA4 requires a dedicated `google_analytics.json` file** with property IDs and OAuth credentials
    - Configure GitHub Secrets for automated workflows
+   - CI reaches ClickHouse through a Cloudflare tunnel once `CLICK_HOST`, `CLICK_ROUTE_HTTP`, `CLICK_ROUTE_NATIVE`, `CLICK_ACCESS_CLIENT_ID` and `CLICK_ACCESS_CLIENT_SECRET` are set (see `scripts/clickhouse-tunnel.sh` and the "ClickHouse tunnel" note in `CLAUDE.md`); without them it connects directly
 
 2. **Pipeline Groups**:
    - Each platform has multiple groups (d1, m4, d2)

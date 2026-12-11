@@ -46,6 +46,16 @@ jobs:
           DLT_SECRETS: ${{ secrets.SECRETS }}
         run: echo "$DLT_SECRETS" | base64 --decode > .dlt/secrets.toml
 
+      # No-op until the CLICK_* secrets exist; see "ClickHouse tunnel" in CLAUDE.md.
+      - name: Route ClickHouse through Cloudflare tunnel
+        env:
+          CLICK_HOST: ${{ secrets.CLICK_HOST }}
+          CLICK_ROUTE_HTTP: ${{ secrets.CLICK_ROUTE_HTTP }}
+          CLICK_ROUTE_NATIVE: ${{ secrets.CLICK_ROUTE_NATIVE }}
+          CLICK_ACCESS_CLIENT_ID: ${{ secrets.CLICK_ACCESS_CLIENT_ID }}
+          CLICK_ACCESS_CLIENT_SECRET: ${{ secrets.CLICK_ACCESS_CLIENT_SECRET }}
+        run: scripts/clickhouse-tunnel.sh
+
       - name: Run main.py
         env:
           GROUP: ${{ matrix.group }}
