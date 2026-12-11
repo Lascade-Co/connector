@@ -12,6 +12,7 @@ def run(db: str) -> None:
 
         # run_clickhouse_post_dlt_cleanup()
     elif db == "dashboard":
+        return # Dashboard sync disabled as I don't think any one is using it anymore, waiting 1 week to see if some one ( mostly @fasna ) conplaints if not will remove permanently
         preflight("pg_dashboard", "clickhouse_dashboard")
         dashboard_all_tables.run()
     elif db == "marine":
