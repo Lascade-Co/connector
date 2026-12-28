@@ -1,4 +1,5 @@
 import logging
+import os
 import dlt
 import psycopg2
 import psycopg2.extras
@@ -12,6 +13,15 @@ from pipelines.pg.dashboard.constants import TABLE_TO_FIELD_MAPPING as DASHBOARD
 TABLE_TO_FIELD_MAPPING = {**TRAVEL_MAPPING, **DASHBOARD_MAPPING}
 
 
+def _tunnel_address(source_name: str) -> dict:
+    """Host and port of the source's local tunnel forwarder, if scripts/postgres-tunnel.sh set one."""
+    address = os.environ.get(f"{source_name.upper()}_TUNNEL")
+    if not address:
+        return {}
+    host, port = address.rsplit(":", 1)
+    return {"host": host, "port": int(port)}
+
+
 def get_pg_connection(source_name: str, real_dict=True) -> psycopg2.extensions.connection:
     """Return a connection to PostgreSQL."""
 
@@ -23,6 +33,7 @@ def get_pg_connection(source_name: str, real_dict=True) -> psycopg2.extensions.c
         "user": creds.username,
         "password": creds.password,
         "database": creds.database,
+        **_tunnel_address(source_name),
     }
     conn = psycopg2.connect(**pg_cfg, cursor_factory=psycopg2.extras.DictCursor)
 
