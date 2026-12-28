@@ -56,6 +56,15 @@ jobs:
           CLICK_ACCESS_CLIENT_SECRET: ${{ secrets.CLICK_ACCESS_CLIENT_SECRET }}
         run: scripts/clickhouse-tunnel.sh
 
+      # No-op until the PG_ROUTE secret exists; see "Postgres tunnel" in CLAUDE.md.
+      - name: Route Postgres through Cloudflare tunnel
+        if: matrix.group == 'travel'
+        env:
+          PG_ROUTE: ${{ secrets.PG_ROUTE }}
+          CLICK_ACCESS_CLIENT_ID: ${{ secrets.CLICK_ACCESS_CLIENT_ID }}
+          CLICK_ACCESS_CLIENT_SECRET: ${{ secrets.CLICK_ACCESS_CLIENT_SECRET }}
+        run: scripts/postgres-tunnel.sh
+
       - name: Run main.py
         env:
           GROUP: ${{ matrix.group }}
