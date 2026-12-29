@@ -6,6 +6,10 @@ from pipelines.facebook.raw_sources import (
     country_insights_src,
     insights_src,
 )
+from pipelines.facebook.settings_history import (
+    with_ad_set_history,
+    with_campaign_history,
+)
 from pipelines.facebook.structural import load_structural_resource
 
 # ---------------------------------------------------------------------------
@@ -26,25 +30,29 @@ def ads_all(accounts, group_name: str):
 
 @dlt.resource(name="campaigns", primary_key="id", write_disposition="merge")
 def campaigns_all(accounts, group_name: str, row_transform=None):
-    yield from load_structural_resource(
-        accounts,
-        group_name,
-        source_factory=ads_src,
-        source_attribute="campaigns",
-        resource_name="campaigns",
-        row_transform=row_transform,
+    yield from with_campaign_history(
+        load_structural_resource(
+            accounts,
+            group_name,
+            source_factory=ads_src,
+            source_attribute="campaigns",
+            resource_name="campaigns",
+            row_transform=row_transform,
+        )
     )
 
 
 @dlt.resource(name="ad_sets", primary_key="id", write_disposition="merge")
 def adsets_all(accounts, group_name: str, row_transform=None):
-    yield from load_structural_resource(
-        accounts,
-        group_name,
-        source_factory=ads_src,
-        source_attribute="ad_sets",
-        resource_name="ad_sets",
-        row_transform=row_transform,
+    yield from with_ad_set_history(
+        load_structural_resource(
+            accounts,
+            group_name,
+            source_factory=ads_src,
+            source_attribute="ad_sets",
+            resource_name="ad_sets",
+            row_transform=row_transform,
+        )
     )
 
 
