@@ -77,9 +77,9 @@ python main.py subscription_facebook d1c
 
 Local Facebook API execution is restricted to exact group `d1c`. Other groups
 must run in GitHub Actions. The regular `facebook` pipeline loads Insights
-metrics plus ads, campaigns, and ad sets; it does not fetch creative details.
-Existing creative rows remain stored but stop refreshing. eSIM and subscription
-Facebook pipelines retain their existing creative refresh behavior.
+metrics plus ads, campaigns, and ad sets, and for the systems in
+`CREATIVE_SYSTEMS` also what each ad shows: texts, images, videos and links.
+eSIM and subscription Facebook pipelines retain their own creative refresh.
 
 #### Google Ads
 ```bash
