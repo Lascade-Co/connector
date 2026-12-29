@@ -304,10 +304,12 @@ class RunnerTests(unittest.TestCase):
                 patch.object(google_ads_pipeline, "get_client"), \
                 patch.object(google_ads_pipeline.dlt, "pipeline", return_value=pipe), \
                 patch.object(google_ads_pipeline, "run_change_tracking",
-                             side_effect=lambda *args: steps.append("changes")):
+                             side_effect=lambda *args: steps.append("changes")), \
+                patch.object(google_ads_pipeline, "run_detail_metrics",
+                             side_effect=lambda *args: steps.append("detail")):
             google_ads_pipeline.run()
 
-        self.assertEqual(steps, ["spend", "changes"])
+        self.assertEqual(steps, ["spend", "changes", "detail"])
 
 
 if __name__ == "__main__":

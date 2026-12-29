@@ -223,6 +223,163 @@ BIDDING_STRATEGY_QUERY = """
                    """
 
 
+# Google sends a share below 10% as 0.0999 and one above 90% as 0.9001, and leaves out a
+# share it does not have. The average target is the one in force that day, so this also
+# reaches back further than any settings snapshot.
+IMPRESSION_SHARE_QUERY = """
+                   SELECT
+                       segments.date,
+                       customer.id,
+                       customer.descriptive_name,
+                       campaign.id,
+                       campaign.name,
+                       campaign.advertising_channel_type,
+                       metrics.search_impression_share,
+                       metrics.search_budget_lost_impression_share,
+                       metrics.search_rank_lost_impression_share,
+                       metrics.search_top_impression_share,
+                       metrics.search_budget_lost_top_impression_share,
+                       metrics.search_rank_lost_top_impression_share,
+                       metrics.search_absolute_top_impression_share,
+                       metrics.search_budget_lost_absolute_top_impression_share,
+                       metrics.search_rank_lost_absolute_top_impression_share,
+                       metrics.search_exact_match_impression_share,
+                       metrics.search_click_share,
+                       metrics.content_impression_share,
+                       metrics.content_budget_lost_impression_share,
+                       metrics.content_rank_lost_impression_share,
+                       metrics.top_impression_percentage,
+                       metrics.absolute_top_impression_percentage,
+                       metrics.average_target_roas,
+                       metrics.average_target_cpa_micros
+                   FROM campaign
+                   WHERE segments.date BETWEEN '{start}' AND '{end}'
+                   """
+
+# Where people were, not the places they searched for (that is geographic_view).
+COUNTRY_QUERY = """
+                   SELECT
+                       segments.date,
+                       customer.id,
+                       customer.descriptive_name,
+                       campaign.id,
+                       campaign.name,
+                       campaign.advertising_channel_type,
+                       user_location_view.country_criterion_id,
+                       metrics.cost_micros,
+                       metrics.impressions,
+                       metrics.clicks,
+                       metrics.conversions,
+                       metrics.conversions_value
+                   FROM user_location_view
+                   WHERE segments.date BETWEEN '{start}' AND '{end}'
+                   """
+
+COUNTRY_NAME_QUERY = """
+                   SELECT
+                       geo_target_constant.id,
+                       geo_target_constant.country_code,
+                       geo_target_constant.name
+                   FROM geo_target_constant
+                   WHERE geo_target_constant.target_type = 'Country'
+                   """
+
+DEVICE_QUERY = """
+                   SELECT
+                       segments.date,
+                       segments.device,
+                       customer.id,
+                       customer.descriptive_name,
+                       campaign.id,
+                       campaign.name,
+                       campaign.advertising_channel_type,
+                       metrics.cost_micros,
+                       metrics.impressions,
+                       metrics.clicks,
+                       metrics.conversions,
+                       metrics.conversions_value
+                   FROM campaign
+                   WHERE segments.date BETWEEN '{start}' AND '{end}'
+                   """
+
+KEYWORD_QUERY = """
+                   SELECT
+                       segments.date,
+                       customer.id,
+                       customer.descriptive_name,
+                       campaign.id,
+                       campaign.name,
+                       ad_group.id,
+                       ad_group.name,
+                       ad_group_criterion.criterion_id,
+                       ad_group_criterion.keyword.text,
+                       ad_group_criterion.keyword.match_type,
+                       ad_group_criterion.status,
+                       metrics.cost_micros,
+                       metrics.impressions,
+                       metrics.clicks,
+                       metrics.conversions,
+                       metrics.conversions_value,
+                       metrics.search_impression_share,
+                       metrics.search_rank_lost_impression_share,
+                       metrics.historical_quality_score,
+                       metrics.historical_search_predicted_ctr,
+                       metrics.historical_creative_quality_score,
+                       metrics.historical_landing_page_quality_score
+                   FROM keyword_view
+                   WHERE segments.date BETWEEN '{start}' AND '{end}'
+                   """
+
+# Only terms that were clicked: a term costs nothing until then, and the others are nine
+# rows in ten.
+SEARCH_TERM_QUERY = """
+                   SELECT
+                       segments.date,
+                       customer.id,
+                       customer.descriptive_name,
+                       campaign.id,
+                       campaign.name,
+                       ad_group.id,
+                       ad_group.name,
+                       search_term_view.search_term,
+                       search_term_view.status,
+                       segments.keyword.ad_group_criterion,
+                       segments.keyword.info.text,
+                       segments.keyword.info.match_type,
+                       segments.search_term_match_type,
+                       metrics.cost_micros,
+                       metrics.impressions,
+                       metrics.clicks,
+                       metrics.conversions,
+                       metrics.conversions_value
+                   FROM search_term_view
+                   WHERE segments.date BETWEEN '{start}' AND '{end}'
+                   AND metrics.clicks > 0
+                   """
+
+# Performance Max has no ad groups or keywords, so its terms come from another view.
+PMAX_SEARCH_TERM_QUERY = """
+                   SELECT
+                       segments.date,
+                       customer.id,
+                       customer.descriptive_name,
+                       campaign.id,
+                       campaign.name,
+                       campaign_search_term_view.search_term,
+                       segments.search_term_targeting_status,
+                       segments.search_term_match_type,
+                       metrics.cost_micros,
+                       metrics.impressions,
+                       metrics.clicks,
+                       metrics.conversions,
+                       metrics.conversions_value
+                   FROM campaign_search_term_view
+                   WHERE segments.date BETWEEN '{start}' AND '{end}'
+                   AND campaign.advertising_channel_type = 'PERFORMANCE_MAX'
+                   AND metrics.clicks > 0
+                   """
+
+
 def run_query(
         client: GoogleAdsClient,
         customer_id: str,

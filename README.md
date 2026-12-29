@@ -180,7 +180,8 @@ For Google Ads, open **Actions → Google Ads Backfill → Run workflow**:
 For example, select account `2749505452`, group `d1`, start `2026-09-01`,
 and end `2026-10-30`. Dates follow each Google Ads account's reporting timezone;
 today's results are provisional. The backfill merges ad metrics, conversion
-actions, and campaign metrics into their existing tables. It does not refresh
+actions, and campaign metrics into their existing tables, and the finer results
+(impression share, country, device, keyword and search term). It does not refresh
 shared campaign budgets or account-directory tables. It cannot fill in change
 history or daily settings either: Google keeps the first for 30 days, which every
 daily run reads in full, and does not keep the second. Google backfills and daily

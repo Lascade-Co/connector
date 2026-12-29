@@ -7,7 +7,6 @@ the spend load, and a failure ends the run red instead of only logging.
 
 import datetime
 import json
-import logging
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
@@ -17,6 +16,7 @@ from dlt.destinations.adapters import clickhouse_adapter
 from google.ads.googleads.client import GoogleAdsClient
 from google.protobuf.json_format import MessageToDict
 
+from pipelines.google.isolation import MERGE_TABLE_SETTINGS, load_per_account
 from pipelines.google.queries import (
     BIDDING_STRATEGY_QUERY,
     CAMPAIGN_SETTINGS_QUERY,
@@ -29,13 +29,6 @@ from pipelines.google.queries import (
 CHANGE_HISTORY_DAYS = 30
 # Google measures the 30 days against its own clock at the moment of the query.
 CHANGE_HISTORY_MARGIN = datetime.timedelta(hours=1)
-
-# The two settings every merge table here needs (see CLAUDE.md, "Data Loading
-# Patterns"), applied when dlt creates the table instead of by a later ALTER.
-MERGE_TABLE_SETTINGS = {
-    "enable_vertical_merge_algorithm": 0,
-    "non_replicated_deduplication_window": 1000,
-}
 
 # Where each bidding strategy keeps its target and bid limits. A message sets one
 # strategy at most, so the first field that is set is the one in force.
@@ -332,21 +325,11 @@ def run_change_tracking(
         accounts: list[str],
         group_name: str,
 ) -> None:
-    """Load every account, then fail the run if any of them could not be loaded."""
-    failed = []
-    for customer_id in accounts:
-        try:
-            time_zone = account_time_zone(client, customer_id)
-            pipe.run([
-                source(client=client, customer_id=customer_id, group_name=group_name, time_zone=time_zone)
-                for source in change_tracking_sources
-            ])
-        except Exception:
-            logging.exception(f"Google Ads change tracking failed for account {customer_id}")
-            failed.append(customer_id)
-    if failed:
-        raise RuntimeError(
-            f"Google Ads change tracking failed for {len(failed)} of {len(accounts)} accounts: "
-            f"{', '.join(failed)}. Spend was loaded. Google keeps change history for "
-            f"{CHANGE_HISTORY_DAYS} days, and the next good run fills it back in until then."
-        )
+    def resources(customer_id: str) -> list:
+        time_zone = account_time_zone(client, customer_id)
+        return [
+            source(client=client, customer_id=customer_id, group_name=group_name, time_zone=time_zone)
+            for source in change_tracking_sources
+        ]
+
+    load_per_account(pipe, accounts, resources, "change tracking")
