@@ -101,6 +101,128 @@ CUSTOMER_CLIENT_QUERY = """
                    """
 
 
+# change_event needs both time bounds and a LIMIT of at most 10,000 rows, and refuses a
+# start more than 30 days back. Its times are in the account's own time zone.
+CHANGE_EVENT_LIMIT = 10_000
+
+CHANGE_EVENT_QUERY = """
+                   SELECT
+                       customer.id,
+                       customer.descriptive_name,
+                       change_event.resource_name,
+                       change_event.change_date_time,
+                       change_event.change_resource_type,
+                       change_event.change_resource_name,
+                       change_event.resource_change_operation,
+                       change_event.client_type,
+                       change_event.user_email,
+                       change_event.changed_fields,
+                       change_event.old_resource,
+                       change_event.new_resource,
+                       change_event.campaign,
+                       change_event.ad_group,
+                       campaign.name,
+                       ad_group.name
+                   FROM change_event
+                   WHERE change_event.change_date_time >= '{start}'
+                   AND change_event.change_date_time <= '{end}'
+                   ORDER BY change_event.change_date_time
+                   LIMIT {limit}
+                   """
+
+CUSTOMER_TIME_ZONE_QUERY = "SELECT customer.id, customer.time_zone FROM customer"
+
+# A campaign carries its targets and bid limits itself, or takes them from a shared
+# (portfolio) strategy. Google leaves accessible_bidding_strategy without bid limits,
+# but it is the only view of a strategy that a manager account owns.
+CAMPAIGN_SETTINGS_QUERY = """
+                   SELECT
+                       customer.id,
+                       customer.descriptive_name,
+                       customer.currency_code,
+                       campaign.id,
+                       campaign.name,
+                       campaign.advertising_channel_type,
+                       campaign.status,
+                       campaign.serving_status,
+                       campaign.primary_status,
+                       campaign.primary_status_reasons,
+                       campaign.start_date_time,
+                       campaign.end_date_time,
+                       campaign.bidding_strategy_type,
+                       campaign.bidding_strategy_system_status,
+                       campaign.target_roas.target_roas,
+                       campaign.target_roas.cpc_bid_ceiling_micros,
+                       campaign.target_roas.cpc_bid_floor_micros,
+                       campaign.maximize_conversion_value.target_roas,
+                       campaign.target_cpa.target_cpa_micros,
+                       campaign.target_cpa.cpc_bid_ceiling_micros,
+                       campaign.target_cpa.cpc_bid_floor_micros,
+                       campaign.maximize_conversions.target_cpa_micros,
+                       campaign.target_spend.cpc_bid_ceiling_micros,
+                       campaign.target_impression_share.cpc_bid_ceiling_micros,
+                       campaign.percent_cpc.cpc_bid_ceiling_micros,
+                       bidding_strategy.id,
+                       bidding_strategy.name,
+                       bidding_strategy.target_roas.target_roas,
+                       bidding_strategy.target_roas.cpc_bid_ceiling_micros,
+                       bidding_strategy.target_roas.cpc_bid_floor_micros,
+                       bidding_strategy.maximize_conversion_value.target_roas,
+                       bidding_strategy.maximize_conversion_value.cpc_bid_ceiling_micros,
+                       bidding_strategy.maximize_conversion_value.cpc_bid_floor_micros,
+                       bidding_strategy.target_cpa.target_cpa_micros,
+                       bidding_strategy.target_cpa.cpc_bid_ceiling_micros,
+                       bidding_strategy.target_cpa.cpc_bid_floor_micros,
+                       bidding_strategy.maximize_conversions.target_cpa_micros,
+                       bidding_strategy.maximize_conversions.cpc_bid_ceiling_micros,
+                       bidding_strategy.maximize_conversions.cpc_bid_floor_micros,
+                       bidding_strategy.target_spend.cpc_bid_ceiling_micros,
+                       bidding_strategy.target_impression_share.cpc_bid_ceiling_micros,
+                       accessible_bidding_strategy.id,
+                       accessible_bidding_strategy.name,
+                       accessible_bidding_strategy.target_roas.target_roas,
+                       accessible_bidding_strategy.maximize_conversion_value.target_roas,
+                       accessible_bidding_strategy.target_cpa.target_cpa_micros,
+                       accessible_bidding_strategy.maximize_conversions.target_cpa_micros,
+                       campaign_budget.id,
+                       campaign_budget.name,
+                       campaign_budget.period,
+                       campaign_budget.amount_micros,
+                       campaign_budget.total_amount_micros,
+                       campaign_budget.explicitly_shared,
+                       campaign_budget.delivery_method
+                   FROM campaign
+                   WHERE campaign.status != 'REMOVED'
+                   """
+
+BIDDING_STRATEGY_QUERY = """
+                   SELECT
+                       customer.id,
+                       customer.descriptive_name,
+                       bidding_strategy.id,
+                       bidding_strategy.name,
+                       bidding_strategy.type,
+                       bidding_strategy.status,
+                       bidding_strategy.effective_currency_code,
+                       bidding_strategy.non_removed_campaign_count,
+                       bidding_strategy.target_roas.target_roas,
+                       bidding_strategy.target_roas.cpc_bid_ceiling_micros,
+                       bidding_strategy.target_roas.cpc_bid_floor_micros,
+                       bidding_strategy.maximize_conversion_value.target_roas,
+                       bidding_strategy.maximize_conversion_value.cpc_bid_ceiling_micros,
+                       bidding_strategy.maximize_conversion_value.cpc_bid_floor_micros,
+                       bidding_strategy.target_cpa.target_cpa_micros,
+                       bidding_strategy.target_cpa.cpc_bid_ceiling_micros,
+                       bidding_strategy.target_cpa.cpc_bid_floor_micros,
+                       bidding_strategy.maximize_conversions.target_cpa_micros,
+                       bidding_strategy.maximize_conversions.cpc_bid_ceiling_micros,
+                       bidding_strategy.maximize_conversions.cpc_bid_floor_micros,
+                       bidding_strategy.target_spend.cpc_bid_ceiling_micros,
+                       bidding_strategy.target_impression_share.cpc_bid_ceiling_micros
+                   FROM bidding_strategy
+                   """
+
+
 def run_query(
         client: GoogleAdsClient,
         customer_id: str,
