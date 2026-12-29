@@ -18,9 +18,12 @@ from pipelines.facebook.sources import (
     campaigns_all,
     fx_daily_rates,
     insights_country,
+    insights_placement,
 )
 from pipelines.facebook.creative_status import (
     INSIGHTS_COUNTRY_RESOURCE,
+    INSIGHTS_PLACEMENT_RESOURCE,
+    INSIGHTS_RESOURCE,
     mark_partial_resource,
     reset_partial_resources,
 )
@@ -30,7 +33,7 @@ from pipelines.facebook.runner import (
     run_insights_isolated,
     run_structural_resources,
 )
-from utils import enforce_local_facebook_group, get_for_group
+from utils import enforce_local_facebook_group, get_for_group, managing_system
 
 
 PRODUCTION_DATASET = "fb"
@@ -41,7 +44,39 @@ BUDGET_BEARING_SOURCES = (campaigns_all, adsets_all)
 
 # Covers the 91-day window of dashboard 73's helper question 1001, so the first
 # run fills it without a manual backfill.
-COUNTRY_INITIAL_LOAD_DAYS = 92
+BREAKDOWN_INITIAL_LOAD_DAYS = 92
+
+# Travel Insights feeds split further than ad and day: resource -> (pipeline, source).
+BREAKDOWN_FEEDS = {
+    INSIGHTS_COUNTRY_RESOURCE: ("fb_ads_country", insights_country),
+    INSIGHTS_PLACEMENT_RESOURCE: ("fb_ads_placement", insights_placement),
+}
+# Systems whose placement results load. Add a system here to load its placements too.
+PLACEMENT_SYSTEMS = ("d1",)
+
+
+def breakdown_feeds(group_name: str) -> list[str]:
+    feeds = [INSIGHTS_COUNTRY_RESOURCE]
+    if managing_system(group_name) in PLACEMENT_SYSTEMS:
+        feeds.append(INSIGHTS_PLACEMENT_RESOURCE)
+    return feeds
+
+
+def resolve_backfill_feed(group_name: str) -> str | None:
+    """The one Insights feed a backfill reloads, or None when this is not a backfill."""
+
+    feed = os.getenv("FB_BACKFILL_FEED") or INSIGHTS_RESOURCE
+    if not os.getenv("FB_BACKFILL_DAYS"):
+        if feed != INSIGHTS_RESOURCE:
+            raise SystemExit("FB_BACKFILL_FEED needs FB_BACKFILL_DAYS")
+        return None
+    allowed = [INSIGHTS_RESOURCE, *breakdown_feeds(group_name)]
+    if feed not in allowed:
+        raise SystemExit(
+            f"Invalid FB_BACKFILL_FEED={feed!r} for group {group_name!r}; "
+            f"expected one of {', '.join(allowed)}"
+        )
+    return feed
 
 
 def resolve_dataset_name() -> str:
@@ -85,21 +120,25 @@ def run():
 
     suffix = os.getenv("PIPELINE_NAME_SUFFIX", "")
     dataset_name = resolve_dataset_name()
+    backfill_feed = resolve_backfill_feed(group_name)
     pipeline = dlt.pipeline(
         pipeline_name=f"fb_ads_{group_name}{suffix}",  # <- each group has its *own* state dir
         destination=clickhouse_destination(),
         dataset_name=dataset_name,
     )
     pipeline.sync_destination()
-    # Separate pipeline = separate dlt state: the Insights window checkpoint is
+    # Separate pipelines = separate dlt state: the Insights window checkpoint is
     # keyed on facebook_insights_{account_id} and would otherwise be shared
     # with the main feed.
-    country_pipeline = dlt.pipeline(
-        pipeline_name=f"fb_ads_country_{group_name}{suffix}",
-        destination=clickhouse_destination(),
-        dataset_name=dataset_name,
-    )
-    country_pipeline.sync_destination()
+    breakdown_pipelines = {}
+    for feed in breakdown_feeds(group_name):
+        if backfill_feed in (None, feed):
+            breakdown_pipelines[feed] = dlt.pipeline(
+                pipeline_name=f"{BREAKDOWN_FEEDS[feed][0]}_{group_name}{suffix}",
+                destination=clickhouse_destination(),
+                dataset_name=dataset_name,
+            )
+            breakdown_pipelines[feed].sync_destination()
 
     delay_env = os.getenv("FB_ACCOUNT_DELAY_SECONDS", "0")
     try:
@@ -119,9 +158,6 @@ def run():
     insights_resource = functools.partial(
         insights_source, pre_flatten=insights_currency_map(rates)
     )
-    country_resource = functools.partial(
-        insights_country, pre_flatten=insights_currency_map(rates)
-    )
     structural_resources = [
         (
             functools.partial(source, row_transform=budgets_to_aed)
@@ -131,7 +167,8 @@ def run():
         for source in structural_sources
     ]
 
-    for idx, account_id in enumerate(accounts):
+    main_accounts = accounts if backfill_feed in (None, INSIGHTS_RESOURCE) else []
+    for idx, account_id in enumerate(main_accounts):
         creds = [{"account_id": account_id, "token": group["token"]}]
         logging.info("Running Facebook Ads pipeline for account: %s", account_id)
         run_insights_isolated(
@@ -141,7 +178,7 @@ def run():
             group_name,
             backfill_env_name="FB_BACKFILL_DAYS",
         )
-        if os.getenv("FB_BACKFILL_DAYS"):
+        if backfill_feed:
             logging.info("Insights backfill mode: skipping current-state resources")
         else:
             run_structural_resources(pipeline, structural_resources, creds, group_name)
@@ -154,34 +191,35 @@ def run():
             time.sleep(delay_seconds)
 
     # Runs after every account's main Insights and current state are committed,
-    # so a country failure cannot stop them. Any failure parks only that
-    # account's country feed: the remaining accounts still load, the FX audit
-    # (which also covers dates only this feed resolved) is still written, and
+    # so a breakdown failure cannot stop them. Any failure parks only that
+    # account's feed: the remaining accounts still load, the FX audit (which
+    # also covers dates only these feeds resolved) is still written, and
     # main-feed parking is still reported by raise_for_partial_resources.
-    if os.getenv("FB_BACKFILL_DAYS"):
-        logging.info("Insights backfill mode: skipping delivered-country Insights")
-    else:
+    for feed, breakdown_pipeline in breakdown_pipelines.items():
+        resource = functools.partial(
+            BREAKDOWN_FEEDS[feed][1], pre_flatten=insights_currency_map(rates)
+        )
         for account_id in accounts:
             try:
                 run_insights_isolated(
-                    country_pipeline,
-                    country_resource,
+                    breakdown_pipeline,
+                    resource,
                     [{"account_id": account_id, "token": group["token"]}],
                     group_name,
                     backfill_env_name="FB_BACKFILL_DAYS",
-                    default_initial_days=COUNTRY_INITIAL_LOAD_DAYS,
-                    resource_name=INSIGHTS_COUNTRY_RESOURCE,
+                    default_initial_days=BREAKDOWN_INITIAL_LOAD_DAYS,
+                    resource_name=feed,
                 )
             except Exception:
                 logging.exception(
-                    "Facebook account %s: delivered-country Insights failed; "
-                    "parking it for this run",
+                    "Facebook account %s: %s failed; parking it for this run",
                     account_id,
+                    feed,
                 )
-                mark_partial_resource(INSIGHTS_COUNTRY_RESOURCE, account_id)
+                mark_partial_resource(feed, account_id)
 
     # Last, because Meta refuses to read some creatives, which used to end the whole run.
-    if not os.getenv("FB_BACKFILL_DAYS") and loads_creatives(group_name):
+    if not backfill_feed and loads_creatives(group_name):
         for account_id in accounts:
             try:
                 run_structural_resources(

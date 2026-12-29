@@ -13,7 +13,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from facebook_ads.exceptions import DegradedInsightsReport
 from facebook_ads.insights import plan_insights_date_windows
 from pipelines.facebook.creative_status import (
-    INSIGHTS_COUNTRY_RESOURCE,
+    BREAKDOWN_RESOURCES,
     INSIGHTS_RESOURCE,
     account_has_quota_parking,
     format_partial_resources,
@@ -92,11 +92,11 @@ def raise_for_partial_resources(pipeline_label: str) -> None:
         if INSIGHTS_RESOURCE in partial
         else ""
     )
-    # The travel country feed parks on any failure, including a failed load
+    # The travel breakdown feeds park on any failure, including a failed load
     # step whose pending package a later account's run may still commit.
-    if INSIGHTS_COUNTRY_RESOURCE in partial:
+    for resource_name in sorted(BREAKDOWN_RESOURCES.intersection(partial)):
         degraded_note += (
-            " `insights_country` parks on any failure; its rows may or may not "
+            f" `{resource_name}` parks on any failure; its rows may or may not "
             "have committed, and the 7-day reload repairs either way."
         )
     raise RuntimeError(

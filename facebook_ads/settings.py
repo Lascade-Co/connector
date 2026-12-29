@@ -128,6 +128,7 @@ TInsightsBreakdownOptions = Literal[
     "ads_insights",
     "ads_insights_age_and_gender",
     "ads_insights_country",
+    "ads_insights_placement",
     "ads_insights_platform_and_device",
     "ads_insights_region",
     "ads_insights_dma",
@@ -152,6 +153,10 @@ INSIGHTS_BREAKDOWNS_OPTIONS: Dict[TInsightsBreakdownOptions, Any] = {
         "fields": ("age", "gender"),
     },
     "ads_insights_country": {"breakdowns": ("country",), "fields": ("country",)},
+    "ads_insights_placement": {
+        "breakdowns": ("publisher_platform", "platform_position"),
+        "fields": ("publisher_platform", "platform_position"),
+    },
     "ads_insights_platform_and_device": {
         "breakdowns": ("publisher_platform", "platform_position", "impression_device"),
         "fields": ("publisher_platform", "platform_position", "impression_device"),

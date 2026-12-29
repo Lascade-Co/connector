@@ -2,6 +2,7 @@ import datetime
 import json
 import logging
 import os
+import string
 import sys
 import tomllib as toml  # noqa
 from pathlib import Path
@@ -63,6 +64,11 @@ def get_for_group(group: str, platform: str) -> tuple[Dict[str, str], List[str |
     if platform in ("google_play", "app_store"):
         return config, accounts_ids
     return config, [str(aid) for aid in accounts_ids]
+
+
+def managing_system(group: str) -> str:
+    """The system a group belongs to: shards such as d1a and d1b are both d1."""
+    return group.rstrip(string.ascii_lowercase)
 
 
 def get(dictionary: Dict[str, Any], *keys: str | int, default: Any = None) -> Any:

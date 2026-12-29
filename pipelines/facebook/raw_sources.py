@@ -12,11 +12,11 @@ INSIGHT_FIELDS = DEFAULT_INSIGHT_FIELDS + (
     "conversion_values",
 )
 
-# Delivered-country Insights. ``ctr`` only, no ``cpc``/``cpm``/``cpp``: the
-# degraded-report guard pairs those with ``spend``, and a small per-country
-# slice can round spend to "0" beside a positive cpm, refusing normal windows.
+# Insights split by country or placement. ``ctr`` only, no ``cpc``/``cpm``/``cpp``:
+# the degraded-report guard pairs those with ``spend``, and a small slice can round
+# spend to "0" beside a positive cpm, refusing normal windows.
 # ``ctr`` is exact on integer counts and keeps the impressions/clicks sentinels.
-COUNTRY_INSIGHT_FIELDS = (
+BREAKDOWN_INSIGHT_FIELDS = (
     "account_id",
     "account_name",
     "account_currency",
@@ -30,6 +30,8 @@ COUNTRY_INSIGHT_FIELDS = (
     "ctr",
     "actions",
     "action_values",
+    "conversions",
+    "conversion_values",
 )
 
 
@@ -66,14 +68,16 @@ def insights_src(
     )
 
 
-def country_insights_src(cred, *, report_start_date, report_end_date, pre_flatten):
+def breakdown_insights_src(
+    cred, breakdowns, *, report_start_date, report_end_date, pre_flatten
+):
     return facebook_insights_source(
         account_id=cred["account_id"],
         access_token=cred["token"],
         attribution_window_days_lag=7,
-        fields=COUNTRY_INSIGHT_FIELDS,
+        fields=BREAKDOWN_INSIGHT_FIELDS,
         level="campaign",
-        breakdowns="ads_insights_country",
+        breakdowns=breakdowns,
         report_start_date=report_start_date,
         report_end_date=report_end_date,
         pre_flatten=pre_flatten,

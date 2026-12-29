@@ -18,7 +18,7 @@ from pipelines.facebook.creative_status import (
     mark_partial_resource,
     reset_partial_resources,
 )
-from pipelines.facebook.raw_sources import COUNTRY_INSIGHT_FIELDS
+from pipelines.facebook.raw_sources import BREAKDOWN_INSIGHT_FIELDS
 
 
 def _primary_key_columns(resource):
@@ -152,8 +152,8 @@ class CountryDegradedSentinelTests(unittest.TestCase):
     def test_country_fields_request_no_spend_paired_cost_ratios(self):
         for ratio in ("cpc", "cpm", "cpp"):
             with self.subTest(ratio=ratio):
-                self.assertNotIn(ratio, COUNTRY_INSIGHT_FIELDS)
-        self.assertIn("ctr", COUNTRY_INSIGHT_FIELDS)
+                self.assertNotIn(ratio, BREAKDOWN_INSIGHT_FIELDS)
+        self.assertIn("ctr", BREAKDOWN_INSIGHT_FIELDS)
 
     def test_tiny_country_slice_with_zero_spend_is_not_flagged(self):
         row = {"spend": "0", "impressions": "5", "clicks": "0", "ctr": "0"}
@@ -189,10 +189,12 @@ class InsightsCountryResourceTests(unittest.TestCase):
         "ctr": "4",
         "actions": [{"action_type": "link_click", "value": "4"}],
         "action_values": [{"action_type": "purchase", "value": "30"}],
+        "conversions": [{"action_type": "start_trial_total", "value": "3"}],
+        "conversion_values": [{"action_type": "start_trial_total", "value": "7.5"}],
         "actions_link_click": 4.0,
-        "trial_starts": 0.0,
+        "trial_starts": 3.0,
         "subscriptions": 0.0,
-        "trial_start_value": 0.0,
+        "trial_start_value": 7.5,
         "subscription_value": 0.0,
     }
 
@@ -201,8 +203,8 @@ class InsightsCountryResourceTests(unittest.TestCase):
         cred = {"account_id": "1", "token": "t"}
 
         with patch.object(
-            sources, "country_insights_src", return_value=[dict(self.RAW_ROW)]
-        ) as country_src:
+            sources, "breakdown_insights_src", return_value=[dict(self.RAW_ROW)]
+        ) as insights_src:
             rows = list(
                 sources.insights_country(
                     [cred],
@@ -213,8 +215,9 @@ class InsightsCountryResourceTests(unittest.TestCase):
                 )
             )
 
-        country_src.assert_called_once_with(
+        insights_src.assert_called_once_with(
             cred,
+            "ads_insights_country",
             report_start_date="2026-10-01",
             report_end_date="2026-10-02",
             pre_flatten=pre_flatten,
@@ -226,14 +229,13 @@ class InsightsCountryResourceTests(unittest.TestCase):
             "action_values",
             "adset_id",
             "ad_id",
-            "trial_starts",
-            "subscriptions",
-            "trial_start_value",
-            "subscription_value",
+            "conversions",
+            "conversion_values",
         ):
             with self.subTest(dropped=dropped):
                 self.assertNotIn(dropped, row)
         self.assertEqual(row["actions_link_click"], 4.0)
+        self.assertEqual((row["trial_starts"], row["trial_start_value"]), (3.0, 7.5))
         self.assertEqual(row["country"], "US")
         self.assertEqual(row["account_id"], "1")
         self.assertEqual(row["managing_system"], "d1c")
@@ -404,6 +406,8 @@ class TravelPipelineCountryFeedTests(unittest.TestCase):
             patch.object(module, "run_structural_resources", side_effect=run_structural),
             # Creatives have their own tests in test_facebook_ad_content.
             patch.object(module, "loads_creatives", return_value=False),
+            # Placements have their own tests in test_facebook_placement_insights.
+            patch.object(module, "PLACEMENT_SYSTEMS", ()),
             patch.object(
                 module, "_record_fx_rates", side_effect=record_fx
             ) as record_fx_mock,
