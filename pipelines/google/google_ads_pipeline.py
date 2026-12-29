@@ -7,6 +7,7 @@ import sys
 from dlt.sources.credentials import GcpOAuthCredentials
 
 from google_ads import get_client
+from pipelines.google.change_tracking import run_change_tracking
 from pipelines.google.sources import all_sources, customer_clients, get_days_back
 from utils import get_for_group
 
@@ -58,3 +59,5 @@ def run():
             else:
                 sources.append(source_func(client=client, customer_id=customer_id, group_name=group_name, days_back=days_back))
     pipe.run(sources)
+    # Separate and last, so that it can never cost us the day's spend.
+    run_change_tracking(pipe, client, accounts, group_name)
