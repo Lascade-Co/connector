@@ -1,0 +1,116 @@
+name: Google Ads Daily ETL - D2
+
+# D2 is a separate system from D1, so it has its own workflow and its own secret. It must
+# not go through _reusable-etl.yml: GitHub sends a job every secret that the job's workflow
+# mentions, and that file mentions the credentials of every system.
+on:
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "Days to load instead of the usual 30 (optional, e.g. 560)"
+        type: string
+        required: false
+        default: ""
+  schedule:
+    - cron: "30 3 * * *"  # Every day at 03:30 UTC (09:00 IST), after D1's
+
+defaults:
+  run:
+    shell: seal-bash-e {0}
+
+permissions:
+  contents: read
+
+jobs:
+  google_ads_d2:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 360
+    # All Google writers share destination and staging tables, even across groups.
+    concurrency:
+      group: google-ads-travel
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Seal job output
+        uses: Lascade-Co/actions/actions/seal@seal-v1
+
+      # Inert until the secret exists, so that merging this file calls nothing.
+      - name: Check that D2's credentials are set up
+        id: setup
+        env:
+          GOOGLE_GROUPS_D2: ${{ secrets.GOOGLE_GROUPS_D2 }}
+        run: |
+          if [ -z "$GOOGLE_GROUPS_D2" ]; then
+            echo "::warning::GOOGLE_GROUPS_D2 is not set; skipping D2's Google Ads load."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.setup.outputs.ready == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Setup secrets
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          DLT_SECRETS: ${{ secrets.SECRETS }}
+          GOOGLE_GROUPS_D2: ${{ secrets.GOOGLE_GROUPS_D2 }}
+        run: |
+          umask 077
+          mkdir -p secrets .dlt
+          printf '%s' "$DLT_SECRETS" | base64 --decode > .dlt/secrets.toml
+          printf '%s' "$GOOGLE_GROUPS_D2" | base64 --decode > secrets/google.json
+          # Refuse a secret that also holds another system's credentials.
+          if ! jq -e 'keys == ["d2"]' secrets/google.json > /dev/null; then
+            echo "::error::GOOGLE_GROUPS_D2 must hold the group d2 and nothing else."
+            exit 1
+          fi
+
+      # No-op until the CLICK_* secrets exist; see "ClickHouse tunnel" in CLAUDE.md.
+      - name: Route ClickHouse through Cloudflare tunnel
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          CLICK_HOST: ${{ secrets.CLICK_HOST }}
+          CLICK_ROUTE_HTTP: ${{ secrets.CLICK_ROUTE_HTTP }}
+          CLICK_ROUTE_NATIVE: ${{ secrets.CLICK_ROUTE_NATIVE }}
+          CLICK_ACCESS_CLIENT_ID: ${{ secrets.CLICK_ACCESS_CLIENT_ID }}
+          CLICK_ACCESS_CLIENT_SECRET: ${{ secrets.CLICK_ACCESS_CLIENT_SECRET }}
+        run: scripts/clickhouse-tunnel.sh
+
+      - name: Load D2's Google Ads
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          GOOGLE_BACKFILL_DAYS: ${{ inputs.backfill_days }}
+          PIPELINE_NAME_SUFFIX: ${{ inputs.backfill_days && format('_backfill_{0}', github.run_id) || '' }}
+        run: python main.py google d2
+
+      - name: Notify Slack on failure
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL is not set; skipping failure notification."
+            exit 0
+          fi
+          jq -n --arg url "$RUN_URL" \
+            '{text: ":rotating_light: ETL failed: *google* (group `d2`)\n\($url)"}' \
+          | curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
+              --data @- "$SLACK_WEBHOOK_URL" || true
+
+      - if: always()
+        uses: Lascade-Co/actions/actions/seal-upload@seal-v1

@@ -1,5 +1,13 @@
 from facebook_ads import facebook_ads_source, facebook_insights_source
-from facebook_ads.settings import DEFAULT_INSIGHT_FIELDS
+from facebook_ads.settings import (
+    DEFAULT_ADSET_FIELDS,
+    DEFAULT_CAMPAIGN_FIELDS,
+    DEFAULT_INSIGHT_FIELDS,
+)
+from pipelines.facebook.settings_history import (
+    AD_SET_SETTING_FIELDS,
+    CAMPAIGN_SETTING_FIELDS,
+)
 import os
 
 # Meta reports the account's own billing currency per row, which is what the
@@ -34,9 +42,12 @@ COUNTRY_INSIGHT_FIELDS = (
 
 
 def ads_src(cred):  # structure data
-    return facebook_ads_source(
+    source = facebook_ads_source(
         account_id=cred["account_id"], access_token=cred["token"]
     )
+    source.campaigns.bind(fields=DEFAULT_CAMPAIGN_FIELDS + CAMPAIGN_SETTING_FIELDS)
+    source.ad_sets.bind(fields=DEFAULT_ADSET_FIELDS + AD_SET_SETTING_FIELDS)
+    return source
 
 
 def insights_src(
