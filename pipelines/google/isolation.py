@@ -5,6 +5,8 @@ from collections.abc import Callable
 
 import dlt
 
+from utils import discard_failed_load
+
 # The two settings every merge table here needs (see CLAUDE.md, "Data Loading
 # Patterns"), applied when dlt creates the table instead of by a later ALTER.
 MERGE_TABLE_SETTINGS = {
@@ -27,6 +29,7 @@ def load_per_account(
         except Exception:
             logging.exception(f"Google Ads {what} failed for account {customer_id}")
             failed.append(customer_id)
+            discard_failed_load(pipe)
     if failed:
         raise RuntimeError(
             f"Google Ads {what} failed for {len(failed)} of {len(accounts)} accounts: "

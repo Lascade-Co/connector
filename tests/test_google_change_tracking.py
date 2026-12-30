@@ -1,7 +1,7 @@
 import datetime
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from google.ads.googleads.v24.services.types.google_ads_service import GoogleAdsRow
@@ -280,7 +280,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_one_failing_account_does_not_stop_the_others_but_fails_the_run(self):
         loaded = []
-        pipe = SimpleNamespace(run=lambda resources: loaded.append(len(resources)))
+        pipe = Mock(run=lambda resources: loaded.append(len(resources)))
 
         def time_zone(client, customer_id):
             if customer_id == "1":
