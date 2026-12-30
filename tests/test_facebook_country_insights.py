@@ -402,6 +402,8 @@ class TravelPipelineCountryFeedTests(unittest.TestCase):
                 module, "run_insights_isolated", side_effect=run_insights
             ) as run_insights_mock,
             patch.object(module, "run_structural_resources", side_effect=run_structural),
+            # Creatives have their own tests in test_facebook_ad_content.
+            patch.object(module, "loads_creatives", return_value=False),
             patch.object(
                 module, "_record_fx_rates", side_effect=record_fx
             ) as record_fx_mock,

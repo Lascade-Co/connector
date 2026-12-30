@@ -5,6 +5,7 @@ import logging
 import re
 import time
 
+from pipelines.facebook.creatives import creative_sources, loads_creatives
 from pipelines.facebook.currency import (
     AedRateProvider,
     budget_currency_map,
@@ -29,7 +30,7 @@ from pipelines.facebook.runner import (
     run_insights_isolated,
     run_structural_resources,
 )
-from utils import enforce_local_facebook_group, get_for_group
+from utils import discard_failed_load, enforce_local_facebook_group, get_for_group
 
 
 PRODUCTION_DATASET = "fb"
@@ -178,6 +179,24 @@ def run():
                     account_id,
                 )
                 mark_partial_resource(INSIGHTS_COUNTRY_RESOURCE, account_id)
+
+    # Last, because Meta refuses to read some creatives, which used to end the whole run.
+    if not os.getenv("FB_BACKFILL_DAYS") and loads_creatives(group_name):
+        for account_id in accounts:
+            try:
+                run_structural_resources(
+                    pipeline,
+                    creative_sources,
+                    [{"account_id": account_id, "token": group["token"]}],
+                    group_name,
+                )
+            except Exception:
+                logging.exception(
+                    "Facebook account %s: creatives failed; parking them for this run",
+                    account_id,
+                )
+                mark_partial_resource("ad_creatives", account_id)
+                discard_failed_load(pipeline)
 
     _record_fx_rates(pipeline, rates)
     raise_for_partial_resources("Facebook")
