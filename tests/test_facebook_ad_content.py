@@ -199,6 +199,13 @@ class LoadTests(unittest.TestCase):
 
         self.assertEqual(state["loaded_until"], {})
 
+    def test_an_outage_at_meta_does_not_mark_creatives_as_loaded(self):
+        for code in (1, 2):
+            account, state = FakeAccount(ads(4), unreadable=["ad-2"], error=meta_error(code)), {}
+            with self.assertRaises(FacebookRequestError):
+                self.load(account, state)
+            self.assertEqual(state["loaded_until"], {})
+
     def test_a_creative_that_two_ads_share_is_read_once(self):
         account = FakeAccount({"ad-1": {"id": "c-1"}, "ad-2": {"id": "c-1"}})
         rows, _ = self.load(account, {})
@@ -236,10 +243,11 @@ class PipelineTests(unittest.TestCase):
                 patch.dict(pipeline.os.environ, env, clear=True), \
                 patch.object(pipeline, "get_for_group", return_value=({"token": "t"}, accounts)), \
                 patch.object(pipeline, "clickhouse_destination"), \
-                patch.object(pipeline.dlt, "pipeline"), \
+                patch.object(pipeline.dlt, "pipeline") as created, \
                 patch.object(pipeline, "AedRateProvider", return_value=rates), \
                 patch.object(pipeline, "run_insights_isolated"), \
                 patch.object(pipeline, "run_structural_resources", side_effect=structural):
+            self.pipe = created.return_value
             pipeline.run()
 
     def test_only_the_listed_systems_load_creatives(self):
@@ -262,6 +270,7 @@ class PipelineTests(unittest.TestCase):
 
         self.assertEqual(loaded, ["1", "2"])
         self.assertEqual(get_partial_resources(), {"ad_creatives": ("1",)})
+        self.pipe.drop.assert_called_once_with()  # or account 2 would only finish 1's load
 
 
 if __name__ == "__main__":

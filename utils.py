@@ -71,6 +71,17 @@ def managing_system(group: str) -> str:
     return group.rstrip(string.ascii_lowercase)
 
 
+def discard_failed_load(pipeline) -> None:
+    """Take a pipeline back to what the destination holds, after a run that failed.
+
+    dlt keeps a load that failed, and the next `run` finishes that one and ignores the data
+    it was given. `drop_pending_packages` is not enough: it keeps the state, so a checkpoint
+    would move past rows that never loaded.
+    """
+    pipeline.drop()
+    pipeline.sync_destination()
+
+
 def get(dictionary: Dict[str, Any], *keys: str | int, default: Any = None) -> Any:
     """
     Get a value from a nested dictionary using a list of keys.

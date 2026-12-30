@@ -19,6 +19,11 @@ from pipelines.google.date_range import reporting_dates
 
 ROLLING_DAYS = 30
 
+# For tables that hold only the current state. Each system loads in its own run, and a plain
+# "replace" would empty the table of every other system's rows. Merging on managing_system
+# replaces all rows of the system being loaded and leaves the others alone.
+CURRENT_STATE_OF_ONE_SYSTEM = {"write_disposition": "merge", "merge_key": "managing_system"}
+
 
 def get_days_back() -> int:
     """Get days_back from environment variable for backfill, or use default."""
@@ -160,7 +165,7 @@ def campaign_metrics(
 @dlt.resource(
     name="google_ads_campaigns",  # final table name
     primary_key=["account_id", "campaign_id"],
-    write_disposition="replace",
+    **CURRENT_STATE_OF_ONE_SYSTEM,
 )
 def campaign_budgets(
         client: GoogleAdsClient,
@@ -229,7 +234,7 @@ def conversion_actions(
 @dlt.resource(
     name="google_ads_customer_clients",  # final table name
     primary_key=["account_id"],
-    write_disposition="replace",
+    **CURRENT_STATE_OF_ONE_SYSTEM,
 )
 def customer_clients(
         client: GoogleAdsClient,

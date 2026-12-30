@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from pipelines.google import backfill, date_range, sources
+from pipelines.google.detail_metrics import detail_sources
 
 
 ACCOUNT_A = "2749505452"
@@ -139,8 +140,10 @@ class GoogleDateResourceTests(unittest.TestCase):
             "google_ads_conversion_actions": {"account_id", "ad_id", "date", "conversion_action"},
             "google_ads_campaign_metrics": {"account_id", "campaign_id", "date"},
         }
-        self.assertEqual({resource.name for resource in backfill.METRIC_SOURCES}, set(expected))
-        for source in backfill.METRIC_SOURCES:
+        # The detail metrics replace whole days instead; see test_google_detail_metrics.
+        keyed = [source for source in backfill.METRIC_SOURCES if source not in detail_sources]
+        self.assertEqual({resource.name for resource in keyed}, set(expected))
+        for source in keyed:
             resource = source(client=None, customer_id=ACCOUNT_A, group_name="d1")
             schema = resource.compute_table_schema()
             with self.subTest(source=source.name):
@@ -190,7 +193,7 @@ class BackfillRunnerTests(unittest.TestCase):
         self.assertEqual(client.call_count, 2)
         self.assertEqual([call.kwargs["pipeline_name"] for call in factory.call_args_list], ["google_ads_d1_backfill_123_2", "google_ads_m4_backfill_123_2"])
         self.assertEqual(len(resources_seen), 3)
-        # Three queries per account because len(METRIC_SOURCES) is 3; bump this when a resource is added.
+        # Three queries per account, one for each resource in pipelines.google.sources; bump this when one is added.
         self.assertEqual([call.args[1] for call in query.call_args_list], [ACCOUNT_A] * 3 + [ACCOUNT_B] * 3 + [ACCOUNT_C] * 3)
         for call in query.call_args_list:
             self.assertIn("BETWEEN '2026-09-01' AND '2026-10-30'", call.args[2])

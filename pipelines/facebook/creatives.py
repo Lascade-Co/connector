@@ -63,6 +63,8 @@ OVERLAP_SECONDS = 86_400
 # Meta's codes for a request, not a token or a permission, that it cannot answer. Only these
 # are worth asking again for fewer ads.
 _UNREADABLE_CODES = frozenset((1, 2, 100))
+# The only one of them that is about the creative itself. The others can pass by themselves.
+_UNREADABLE_CREATIVE_CODE = 100
 
 # The two settings every merge table here needs (see CLAUDE.md, "Data Loading Patterns").
 MERGE_TABLE_SETTINGS = {
@@ -121,6 +123,9 @@ def _read_creatives(
             half = len(ad_ids) // 2
             yield from _read_creatives(account, ad_ids[:half], fields)
             yield from _read_creatives(account, ad_ids[half:], fields)
+        elif exc.api_error_code() != _UNREADABLE_CREATIVE_CODE:
+            # An outage at Meta, not this creative. Skipping it would mark it as loaded.
+            raise
         elif "object_story_spec" in fields:
             # Meta refuses this field when the token has no access to the ad's page.
             yield from _read_creatives(
