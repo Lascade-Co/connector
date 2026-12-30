@@ -30,7 +30,7 @@ on:
         required: false
         default: ""
       facebook_feed:
-        description: "Travel facebook only: which Insights feed to reload (insights_placement loads only for the systems in PLACEMENT_SYSTEMS)"
+        description: "Travel facebook only: which Insights feed to reload (insights_placement loads only for the systems in PLACEMENT_SYSTEMS). Never run it beside the daily Facebook batches"
         type: choice
         required: false
         default: "insights"

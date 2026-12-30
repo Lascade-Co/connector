@@ -222,6 +222,7 @@ def run():
                     feed,
                 )
                 mark_partial_resource(feed, account_id)
+                discard_failed_load(breakdown_pipeline)
 
     # Last, because Meta refuses to read some creatives, which used to end the whole run.
     if not backfill_feed and loads_creatives(group_name):

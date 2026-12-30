@@ -333,8 +333,8 @@ class CountryRunnerTests(unittest.TestCase):
         self.assertEqual(self._planned_initial_days({"FB_BACKFILL_DAYS": "10"}), 10)
 
     def test_country_parking_does_not_promise_nothing_was_written(self):
-        # It parks on any failure, including a load step a later account's run
-        # may still commit, so only the main feed's note says "wrote nothing".
+        # It parks on any failure, including one in the middle of a load step, so
+        # only the main feed's note says "wrote nothing".
         mark_partial_resource(INSIGHTS_COUNTRY_RESOURCE, "act-1")
 
         with self.assertRaises(RuntimeError) as raised:
@@ -344,6 +344,18 @@ class CountryRunnerTests(unittest.TestCase):
         self.assertIn("insights_country: act-1", message)
         self.assertIn("may or may not have committed", message)
         self.assertNotIn("wrote nothing", message)
+
+    def test_a_failed_backfill_says_to_dispatch_it_again(self):
+        for resource in ("insights", INSIGHTS_COUNTRY_RESOURCE):
+            reset_partial_resources()
+            mark_partial_resource(resource, "act-1")
+            with (
+                self.subTest(resource=resource),
+                patch.dict(runner.os.environ, {"FB_BACKFILL_DAYS": "150"}),
+                self.assertRaisesRegex(RuntimeError, "dispatch it again") as raised,
+            ):
+                runner.raise_for_partial_resources("Facebook")
+            self.assertNotIn("next run", str(raised.exception))
 
 
 class TravelPipelineCountryFeedTests(unittest.TestCase):
@@ -508,6 +520,10 @@ class TravelPipelineCountryFeedTests(unittest.TestCase):
             get_partial_resources(), {"insights_country": ("act-1", "act-2")}
         )
         result["raise_partial"].assert_called_once_with("Facebook")
+        # Or the next account's first window would only finish the failed load.
+        country_pipeline = result["pipelines"]["fb_ads_country_d1c"]
+        self.assertEqual(country_pipeline.drop.call_count, 2)
+        result["pipelines"]["fb_ads_d1c"].drop.assert_not_called()
 
 
 if __name__ == "__main__":

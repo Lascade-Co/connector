@@ -92,18 +92,25 @@ def raise_for_partial_resources(pipeline_label: str) -> None:
         if INSIGHTS_RESOURCE in partial
         else ""
     )
-    # The travel breakdown feeds park on any failure, including a failed load
-    # step whose pending package a later account's run may still commit.
+    # The travel breakdown feeds park on any failure, including one in the middle
+    # of a load step.
     for resource_name in sorted(BREAKDOWN_RESOURCES.intersection(partial)):
         degraded_note += (
             f" `{resource_name}` parks on any failure; its rows may or may not "
-            "have committed, and the 7-day reload repairs either way."
+            "have committed, and the next run loads the missing days again."
+        )
+    retry_note = "A later reconciliation will retry the missing subset."
+    if os.getenv("FB_BACKFILL_DAYS"):
+        # A backfill's checkpoints are its own, and daily runs reload only 7 days.
+        degraded_note = ""
+        retry_note = (
+            "This was a backfill, so no later run loads the missing days: "
+            "dispatch it again for these accounts."
         )
     raise RuntimeError(
         f"{pipeline_label} resources were only partially loaded "
         f"({format_partial_resources()}). Valid rows and checkpoints were committed; "
-        "no saved rows were corrupted. A later reconciliation will retry the "
-        f"missing subset.{degraded_note}"
+        f"no saved rows were corrupted. {retry_note}{degraded_note}"
     )
 
 
