@@ -1,9 +1,11 @@
 import dlt
+from dlt.destinations.adapters import clickhouse_adapter
 
+from pipelines.facebook.creatives import MERGE_TABLE_SETTINGS
 from pipelines.facebook.currency import FX_RATE_COLUMNS
 from pipelines.facebook.raw_sources import (
     ads_src,
-    country_insights_src,
+    breakdown_insights_src,
     insights_src,
 )
 from pipelines.facebook.settings_history import (
@@ -87,39 +89,49 @@ def insights_all(
             yield r
 
 
-# A new table, so these hints take effect (unlike fb___insights, whose existing
+# These tables were created with these hints (unlike fb___insights, whose existing
 # columns dlt never retypes). account_id/campaign_id stay text to join with it.
-COUNTRY_INSIGHT_COLUMNS = {
+BREAKDOWN_INSIGHT_COLUMNS = {
     "spend": {"data_type": "double"},
     "spend_source": {"data_type": "double"},
     "ctr": {"data_type": "double"},
     "impressions": {"data_type": "bigint"},
     "clicks": {"data_type": "bigint"},
+    "trial_starts": {"data_type": "double"},
+    "trial_start_value": {"data_type": "double"},
+    "subscriptions": {"data_type": "double"},
+    "subscription_value": {"data_type": "double"},
     "date_start": {"data_type": "date"},
     "date_stop": {"data_type": "date"},
 }
 
-# The flattened actions_*/action_values_* scalars (already AED) carry what the
-# report needs, so the arrays would only add child tables. At campaign level the
-# ad set/ad ids are placeholders, and the trial/subscription scalars are always
-# 0 because conversions are not requested.
-_COUNTRY_DROPPED_FIELDS = (
+# The flattened scalars (already AED) carry what the reports need, so the arrays
+# would only add child tables. At campaign level the ad set/ad ids are placeholders.
+_BREAKDOWN_DROPPED_FIELDS = (
     "actions",
     "action_values",
+    "conversions",
+    "conversion_values",
     "adset_id",
     "ad_id",
-    "trial_starts",
-    "subscriptions",
-    "trial_start_value",
-    "subscription_value",
 )
+
+
+def _breakdown_rows(accounts, group_name, breakdowns, **report):
+    for cred in accounts:
+        for r in breakdown_insights_src(cred, breakdowns, **report):
+            for field in _BREAKDOWN_DROPPED_FIELDS:
+                r.pop(field, None)
+            r["account_id"] = cred["account_id"]
+            r["managing_system"] = group_name
+            yield r
 
 
 @dlt.resource(
     name="insights_country",
     primary_key=["account_id", "campaign_id", "date_start", "country"],
     write_disposition="merge",
-    columns=COUNTRY_INSIGHT_COLUMNS,
+    columns=BREAKDOWN_INSIGHT_COLUMNS,
 )
 def insights_country(
     accounts,
@@ -129,18 +141,49 @@ def insights_country(
     report_end_date=None,
     pre_flatten=None,
 ):
-    for cred in accounts:
-        for r in country_insights_src(
-            cred,
-            report_start_date=report_start_date,
-            report_end_date=report_end_date,
-            pre_flatten=pre_flatten,
-        ):
-            for field in _COUNTRY_DROPPED_FIELDS:
-                r.pop(field, None)
-            r["account_id"] = cred["account_id"]
-            r["managing_system"] = group_name
-            yield r
+    yield from _breakdown_rows(
+        accounts,
+        group_name,
+        "ads_insights_country",
+        report_start_date=report_start_date,
+        report_end_date=report_end_date,
+        pre_flatten=pre_flatten,
+    )
+
+
+# Merge by row, never by whole day: dlt leaves out rows it saw unchanged on the last day it
+# loaded, and replacing that day would lose them.
+@dlt.resource(
+    name="insights_placement",
+    primary_key=[
+        "account_id",
+        "campaign_id",
+        "date_start",
+        "publisher_platform",
+        "platform_position",
+    ],
+    write_disposition="merge",
+    columns=BREAKDOWN_INSIGHT_COLUMNS,
+)
+def insights_placement(
+    accounts,
+    group_name: str,
+    *,
+    report_start_date=None,
+    report_end_date=None,
+    pre_flatten=None,
+):
+    yield from _breakdown_rows(
+        accounts,
+        group_name,
+        "ads_insights_placement",
+        report_start_date=report_start_date,
+        report_end_date=report_end_date,
+        pre_flatten=pre_flatten,
+    )
+
+
+clickhouse_adapter(insights_placement, settings=MERGE_TABLE_SETTINGS)
 
 
 # ---------------------------------------------------------------------------

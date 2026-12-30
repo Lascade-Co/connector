@@ -29,6 +29,15 @@ on:
         type: string
         required: false
         default: ""
+      facebook_feed:
+        description: "Travel facebook only: which Insights feed to reload (insights_placement loads only for the systems in PLACEMENT_SYSTEMS). Never run it beside the daily Facebook batches"
+        type: choice
+        required: false
+        default: "insights"
+        options:
+          - insights
+          - insights_country
+          - insights_placement
       dataset_name_override:
         description: "Facebook only: dataset override for an isolated smoke run (fb or fb_smoke_<name>). Creates new tables — apply the enable_vertical_merge_algorithm/non_replicated_deduplication_window ALTERs after the first load, see CLAUDE.md"
         type: string
@@ -59,6 +68,7 @@ jobs:
           INPUT_WINDOW_DAYS: ${{ inputs.insights_load_window_days }}
           INPUT_DATASET: ${{ inputs.dataset_name_override }}
           INPUT_PIPELINE: ${{ inputs.pipeline }}
+          INPUT_FEED: ${{ inputs.facebook_feed }}
         run: |
           # NOT named GROUPS: that is a bash special variable (the caller's group
           # IDs) and bash silently ignores assignments to it, which is the bug
@@ -146,6 +156,11 @@ jobs:
             exit 1
           fi
 
+          if [ "${INPUT_FEED:-insights}" != "insights" ] && [ "$INPUT_PIPELINE" != "facebook" ]; then
+            echo "::error::facebook_feed applies only to the travel 'facebook' pipeline, got '$INPUT_PIPELINE'"
+            exit 1
+          fi
+
           # _reusable-etl.yml interpolates inputs.group straight into run: blocks,
           # so reject anything that is not a plain group name.
           INVALID=$(echo "$GROUPS_JSON" | jq -r '.[] | select(test("^[A-Za-z0-9_-]+$") | not)')
@@ -174,5 +189,6 @@ jobs:
       backfill_days: ${{ inputs.days }}
       pipeline_name_suffix: _backfill_${{ matrix.group }}_${{ github.run_id }}
       insights_load_window_days: ${{ inputs.insights_load_window_days }}
+      facebook_feed: ${{ inputs.facebook_feed }}
       dataset_name_override: ${{ inputs.dataset_name_override }}
     secrets: inherit

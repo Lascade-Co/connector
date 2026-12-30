@@ -10,7 +10,6 @@ from __future__ import annotations
 import itertools
 import json
 import logging
-import string
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -23,6 +22,7 @@ from facebook_business.exceptions import FacebookRequestError
 from facebook_ads.helpers import get_ads_account, get_data_chunked
 from pipelines.facebook.creative_status import mark_partial_creative_account, mark_partial_resource
 from pipelines.facebook.rate_limit import stream_with_rate_limit_guard
+from utils import managing_system
 
 # Systems whose creatives load. D2's creative reads failed every day until they were turned
 # off on 2026-10-19, so D1 goes first. Add a system here to load its creatives too.
@@ -74,8 +74,7 @@ MERGE_TABLE_SETTINGS = {
 
 
 def loads_creatives(group_name: str) -> bool:
-    """Shards such as d1a belong to the system d1."""
-    return group_name.rstrip(string.ascii_lowercase) in CREATIVE_SYSTEMS
+    return managing_system(group_name) in CREATIVE_SYSTEMS
 
 
 # ---------------------------------------------------------------------------

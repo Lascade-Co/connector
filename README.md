@@ -189,6 +189,8 @@ Google loads run one at a time to protect their shared staging tables.
 
 The **Unified Manual Backfill** workflow (`.github/workflows/backfill.yml`)
 continues to provide group and day-count backfills for the other pipelines.
+For travel Facebook, **facebook_feed** chooses what to reload: the main Insights,
+the results by country, or the results by placement.
 
 ## 📁 Project Structure
 
