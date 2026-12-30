@@ -30,7 +30,7 @@ from pipelines.facebook.runner import (
     run_insights_isolated,
     run_structural_resources,
 )
-from utils import enforce_local_facebook_group, get_for_group
+from utils import discard_failed_load, enforce_local_facebook_group, get_for_group
 
 
 PRODUCTION_DATASET = "fb"
@@ -196,6 +196,7 @@ def run():
                     account_id,
                 )
                 mark_partial_resource("ad_creatives", account_id)
+                discard_failed_load(pipeline)
 
     _record_fx_rates(pipeline, rates)
     raise_for_partial_resources("Facebook")

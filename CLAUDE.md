@@ -170,12 +170,13 @@ Campaign × day × **delivered** country (Meta's `country` breakdown), built so 
 
 ### Facebook ad content (travel `fb` dataset)
 Creatives were off from 2026-10-19 because one creative that Meta refuses to read (error `100 / 2446211`, seen on D2) failed the whole run every day. The loader before that also asked only for `object_story_spec`, which is empty of texts and images for most ads.
-- **Read through the ads, 50 at a time.** One request covers 50 ads, and creatives no ad uses are skipped. A refused request is halved until the bad creative stands alone, which is then skipped with a warning.
+- **Read through the ads, 50 at a time.** One request covers 50 ads, and creatives no ad uses are skipped. A refused request is halved until the bad creative stands alone, which is then skipped with a warning. Only Meta's code 100 skips a creative. Codes 1 and 2 can be an outage, so they park the account, which starts over the next day.
 - `fb___ad_creatives`: one row per creative, as before, plus `asset_feed_spec` as JSON text. The feed also says which image goes to which placement.
 - `fb___ad_creative_assets`: one row per distinct text (`body`, `title`, `description`), `image`, `video` and `link` of a creative, whichever of the two places Meta keeps it in. **Use this table to compare images or copy.** `value` is the text, image hash, video id or address. It says what an ad could show, not which text or image Meta showed.
 - `fb___ad_media`: file name and link of every image and video in the account. Join on `account_id` and `media_id = value`.
 - The first run for an account reads all its ads, archived ones included, so it fills the gap since October. Later runs read ads updated since the last complete run, less a day. A throttled account starts over the next day.
 - Runs last and is parked per account on any failure, so it cannot stop Insights again. The run still ends red.
+- The two new tables are created with both merge-table settings. `fb___ad_creatives` is older and needs `ALTER TABLE travel.fb___ad_creatives MODIFY SETTING enable_vertical_merge_algorithm = 0, non_replicated_deduplication_window = 1000` once, before the first load.
 - **To add a system, add it to `CREATIVE_SYSTEMS`.** `thumbnail_url` expires; use `fb___ad_media.link`.
 
 ### Google Ads spend completeness (travel `google` dataset)
