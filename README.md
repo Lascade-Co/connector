@@ -201,6 +201,7 @@ connector/
 │   ├── daily-facebook.yml     # Facebook Ads ETL schedule
 │   ├── daily-ga4.yml          # GA4 ETL schedule
 │   ├── daily-google-ads.yml   # Google Ads ETL schedule
+│   ├── daily-google-ads-d2.yml # Google Ads ETL schedule for D2, with its own secret
 │   ├── daily-google-play.yml  # Google Play ETL schedule
 │   └── main.yml               # Default workflow (dispatch)
 ├── pipelines/                 # ETL pipeline definitions

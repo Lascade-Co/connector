@@ -172,5 +172,18 @@ class GoogleCustomerClientsTests(unittest.TestCase):
         self.assertEqual(rows, [])
 
 
+class CurrentStateTests(unittest.TestCase):
+    def test_a_run_replaces_only_its_own_systems_rows(self):
+        # With "replace", D2's run would empty D1's rows, and the other way round.
+        tables = (
+            sources.campaign_budgets(client=None, customer_id="1", group_name="d2"),
+            sources.customer_clients(client=None, mcc_id="1", group_name="d2"),
+        )
+        for table in tables:
+            schema = table.compute_table_schema()
+            self.assertEqual(schema["write_disposition"], "merge")
+            self.assertTrue(schema["columns"]["managing_system"]["merge_key"])
+
+
 if __name__ == "__main__":
     unittest.main()
