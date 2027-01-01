@@ -5,6 +5,7 @@ from typing import Any, Iterator, Sequence
 import dlt
 import logging
 import os
+import time
 from dlt.common import pendulum
 from dlt.common.typing import TDataItems
 from dlt.sources import DltResource
@@ -68,6 +69,9 @@ _ACTION_INSIGHT_FIELDS = frozenset(
     )
 )
 _SPLITTABLE_INSIGHTS_ERROR_SUBCODES = frozenset((1487534,))
+# Meta's codes for a fault of its own that can pass by itself: "try again".
+_TRANSIENT_INSIGHTS_ERROR_CODES = frozenset((1, 2))
+_TRANSIENT_RETRY_WAIT_SECONDS = 60
 
 
 def _is_splittable_insights_failure(exc: InsightsJobFailed) -> bool:
@@ -280,6 +284,7 @@ def facebook_insights_source(
             report_fields: Sequence[str],
             report_start: pendulum.DateTime,
             report_end: pendulum.DateTime,
+            retry_transient: bool = True,
         ) -> list[dict]:
             query = {
                 "level": level,
@@ -312,7 +317,22 @@ def facebook_insights_source(
                 if exc.error_code in RATE_LIMIT_CODES:
                     raise
                 if not _is_splittable_insights_failure(exc):
-                    raise
+                    if (
+                        not retry_transient
+                        or exc.error_code not in _TRANSIENT_INSIGHTS_ERROR_CODES
+                    ):
+                        raise
+                    logging.warning(
+                        "%s. Asking for %s..%s once more in %d seconds",
+                        exc,
+                        report_start.to_date_string(),
+                        report_end.to_date_string(),
+                        _TRANSIENT_RETRY_WAIT_SECONDS,
+                    )
+                    time.sleep(_TRANSIENT_RETRY_WAIT_SECONDS)
+                    return fetch_report(
+                        report_fields, report_start, report_end, retry_transient=False
+                    )
                 if report_start >= report_end:
                     raise
                 days = (report_end.date() - report_start.date()).days + 1

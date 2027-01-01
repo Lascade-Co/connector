@@ -331,6 +331,70 @@ class InsightsPlanningTests(unittest.TestCase):
         )
 
 
+class FailedReportRetryTests(unittest.TestCase):
+    def _extract(self, *outcomes):
+        """Load one day, where each outcome is a failure or the finished job."""
+
+        account, sleep = Mock(), Mock()
+        with (
+            patch.object(facebook_ads_module, "get_ads_account", return_value=account),
+            patch.object(facebook_ads_module, "execute_job", side_effect=outcomes),
+            patch.object(facebook_ads_module.time, "sleep", sleep),
+            patch.object(facebook_ads_module.dlt.current, "resource_state", return_value={}),
+            patch.dict(facebook_ads_module.os.environ, {}, clear=True),
+        ):
+            source = facebook_ads_module.facebook_insights_source(
+                account_id="act-1",
+                access_token="secret",
+                fields=("account_id", "date_start", "date_stop", "impressions"),
+                report_start_date="2026-08-01",
+                report_end_date="2026-08-01",
+            )
+            try:
+                rows, error = list(source.resources["facebook_insights_act-1"]), None
+            except InsightsJobFailed as exc:
+                rows, error = None, exc
+        return rows, error, account.get_insights.call_count, sleep.call_count
+
+    @staticmethod
+    def _failure(code, subcode=None):
+        return InsightsJobFailed(
+            "facebook_insights", "An unexpected error occurred",
+            status="Job Failed", error_code=code, error_subcode=subcode,
+        )
+
+    def test_a_fault_at_meta_is_asked_again_once_with_a_new_report(self):
+        row, job = Mock(), Mock()
+        row.export_all_data.return_value = {
+            "account_id": "act-1", "campaign_id": "c", "adset_id": "s", "ad_id": "a",
+            "date_start": "2026-08-01", "date_stop": "2026-08-01", "impressions": "5",
+        }
+        job.get_result.return_value = [row]
+
+        with self.assertLogs(level="WARNING"):
+            rows, error, reports, waits = self._extract(self._failure(2, 1504044), job)
+
+        self.assertIsNone(error)
+        self.assertEqual([r["ad_id"] for r in rows], ["a"])
+        self.assertEqual((reports, waits), (2, 1))
+
+    def test_a_second_failure_stops_the_window(self):
+        second = self._failure(2)
+        with self.assertLogs(level="WARNING"):
+            _, error, reports, _ = self._extract(self._failure(1), second)
+
+        self.assertIs(error, second)
+        self.assertEqual(reports, 2)
+
+    def test_quota_token_and_unknown_failures_are_not_asked_again(self):
+        for code in (17, 80004, 190, 200, None):
+            with self.subTest(code=code):
+                failure = self._failure(code)
+                _, error, reports, waits = self._extract(failure)
+                self.assertIs(error, failure)
+                self.assertEqual((reports, waits), (1, 0))
+
+
 class InsightsResultPagingTests(unittest.TestCase):
     def _extract(
         self,
